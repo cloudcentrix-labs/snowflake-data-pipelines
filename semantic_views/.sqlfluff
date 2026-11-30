@@ -1,0 +1,6 @@
+# DDL scripts: sqlfluff's Snowflake dialect does not define indentation for
+# CREATE WAREHOUSE / ROLE / TASK properties and wants them flush left. We
+# indent them for readability, so the indentation rule is relaxed here only.
+# Query files elsewhere in the repo keep the full rule set.
+[sqlfluff]
+exclude_rules = LT02

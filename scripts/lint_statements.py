@@ -9,6 +9,7 @@ syntax the dialect does not support yet.
 Usage: python scripts/lint_statements.py ingestion/05_error_tables.sql [...]
 """
 
+import os
 import re
 import subprocess
 import sys
@@ -34,8 +35,11 @@ def main(paths: list[str]) -> int:
                 continue
             # Strip leading comments so the fragment starts at its statement.
             code = "\n".join(line for line in body.splitlines() if not line.startswith("--")).strip()
+            # Lint under a neutral name in the same folder: the folder's .sqlfluff
+            # config still applies, but the name is not in .sqlfluffignore (linting
+            # under the real path would make sqlfluff skip it and report success).
             result = subprocess.run(
-                ["sqlfluff", "lint", "-", "--stdin-filename", path, "--nocolor"],
+                ["sqlfluff", "lint", "-", "--stdin-filename", os.path.join(os.path.dirname(path), "_statement.sql"), "--nocolor"],
                 input=code + ";\n",
                 capture_output=True,
                 text=True,

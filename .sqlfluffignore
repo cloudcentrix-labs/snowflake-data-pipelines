@@ -1,1 +1,2 @@
 ingestion/05_error_tables.sql
+semantic_views/01_revenue_materializations.sql

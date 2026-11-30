@@ -45,7 +45,11 @@ FILE_FORMAT = (TYPE = CSV)
 ON_ERROR = CONTINUE;
 
 -- Expected: orders 1, 2 and 5 load; the other three rows land in the error table.
-SELECT * FROM orders_checked ORDER BY order_id;
+SELECT
+    order_id,
+    order_status
+FROM orders_checked
+ORDER BY order_id;
 
 -- 4. What was rejected, and why.
 SELECT
@@ -59,7 +63,7 @@ ORDER BY timestamp DESC;
 
 -- Errors per file and error code: the first query to run when a load looks short.
 SELECT
-    error_metadata:service::STRING AS service,
+    error_metadata:service::STRING AS load_service,
     error_metadata:details:stage_location::STRING AS stage_location,
     error_metadata:details:file_name::STRING AS file_name,
     error_code,
@@ -113,30 +117,38 @@ ALTER ALERT orders_checked_load_errors_alert RESUME;
 --    rows that still fail the rule or have no usable order_id are left alone.
 INSERT INTO orders_checked (order_id, order_status)
 SELECT
-    TRY_TO_NUMBER(SPLIT_PART(record, ',', 1)),
-    UPPER(SPLIT_PART(record, ',', 2))
+    TRY_TO_NUMBER(SPLIT_PART(rejected.record, ',', 1)) AS order_id,
+    UPPER(SPLIT_PART(rejected.record, ',', 2)) AS order_status
 FROM (
     SELECT error_data:"$1"::STRING AS record
     FROM ERROR_TABLE(orders_checked)
     WHERE
         error_metadata:details:file_format_type = 'CSV'
         AND error_metadata:details:on_error = 'CONTINUE'
-)
+) AS rejected
 WHERE
-    ARRAY_SIZE(SPLIT(record, ',')) = 2
-    AND SPLIT_PART(record, ',', 2) NOT IN ('NEW', 'SHIPPED', 'CANCELED')
-    AND UPPER(SPLIT_PART(record, ',', 2)) IN ('NEW', 'SHIPPED', 'CANCELED')
-    AND TRY_TO_NUMBER(SPLIT_PART(record, ',', 1)) IS NOT NULL;
+    ARRAY_SIZE(SPLIT(rejected.record, ',')) = 2
+    AND SPLIT_PART(rejected.record, ',', 2) NOT IN ('NEW', 'SHIPPED', 'CANCELED')
+    AND UPPER(SPLIT_PART(rejected.record, ',', 2)) IN ('NEW', 'SHIPPED', 'CANCELED')
+    AND TRY_TO_NUMBER(SPLIT_PART(rejected.record, ',', 1)) IS NOT NULL;
 
 -- Expected: order 3 is now loaded as SHIPPED.
-SELECT * FROM orders_checked ORDER BY order_id;
+SELECT
+    order_id,
+    order_status
+FROM orders_checked
+ORDER BY order_id;
 
 -- 8. Error tables are never purged automatically, and storage is billed. Keep a copy
 --    of what you need for the audit trail, then clear the error table.
 CREATE TABLE IF NOT EXISTS orders_checked_errors_archive AS
 SELECT
     CURRENT_TIMESTAMP() AS archived_at,
-    *
+    timestamp,
+    query_id,
+    error_code,
+    error_metadata,
+    error_data
 FROM ERROR_TABLE(orders_checked);
 
 -- lint: skip (TRUNCATE ERROR_TABLE is newer than sqlfluff's Snowflake dialect)
