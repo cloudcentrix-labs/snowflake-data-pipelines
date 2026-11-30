@@ -1,0 +1,16 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Local Snowflake CLI config and keys
+.snowflake/
+config.toml
+*.p8
+.env
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/
