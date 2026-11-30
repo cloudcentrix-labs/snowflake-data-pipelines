@@ -1,10 +1,11 @@
 # Snowflake data pipelines
 
-Three ways to load data into Snowflake, and a dynamic table chain that turns it into something useful, on a synthetic orders and clickstream schema.
+Three ways to load data into Snowflake, error tables that keep the rows a load rejects, and a dynamic table chain that turns it all into something useful, on a synthetic orders and clickstream schema.
 
 ## What this shows
 
 - Choosing an ingestion pattern by freshness and arrival: a scheduled COPY for batch drops, Snowpipe with S3 events for continuous files, and where Snowpipe Streaming fits.
+- Error tables for COPY INTO and Snowpipe: loads that keep going past bad rows, CHECK constraints enforced on load, an alert on rejections, and a correct-and-reload loop.
 - A silver and gold chain of dynamic tables on `REFRESH_MODE = ADAPTIVE`, with a separate, larger `INITIALIZATION_WAREHOUSE` for the occasional rebuild.
 - Deduplication downstream of at-least-once loading, using `QUALIFY ROW_NUMBER()`, which still refreshes incrementally.
 - Custom incremental dynamic tables: an append-only stream-static join with `INSERT INTO SELF`, and running totals with `MERGE INTO SELF`.
@@ -14,6 +15,7 @@ Three ways to load data into Snowflake, and a dynamic table chain that turns it 
 
 - [Loading data into Snowflake, choosing between Snowpipe, COPY and Snowpark](https://cloudcentrix.co.za/blog/snowpipe-loading-patterns)
 - [Dynamic tables grew up, adaptive refresh and custom incremental logic](https://cloudcentrix.co.za/blog/snowflake-dynamic-tables-adaptive-refresh)
+- [Snowflake now keeps the rows your loads reject](https://cloudcentrix.co.za/blog/snowflake-copy-error-tables)
 
 ## Quick start
 
@@ -27,8 +29,11 @@ Run the scripts in this order. Each one switches to the role it needs with `USE 
 | 4 | `dynamic_tables/01_orders_chain.sql` | SYSADMIN |
 | 5 | `dynamic_tables/02_custom_incremental.sql` | SYSADMIN |
 | any time | `monitoring/dynamic_table_refreshes.sql` | a role with MONITOR on the dynamic tables |
+| standalone | `ingestion/05_error_tables.sql` | SYSADMIN; needs no S3, see below |
 
 Snowpipe Streaming has no SQL to run; see `ingestion/04_snowpipe_streaming.md`.
+
+`ingestion/05_error_tables.sql` stands on its own and runs in a trial account. It uploads `sample_data/orders_with_errors.csv` to an internal stage with `PUT`, so run it from SnowSQL or the Snowflake CLI in the root of this repository (worksheets cannot upload files). Replace `wh_load`, `my_email_int` and the alert address first.
 
 Placeholders to replace before running:
 
@@ -42,7 +47,9 @@ The schema expects Parquet files under `landing/orders/` and `landing/clickstrea
 ## Repository layout
 
 ```
-ingestion/        landing zone, batch COPY task, Snowpipe, Snowpipe Streaming notes
+ingestion/        landing zone, batch COPY task, Snowpipe, Snowpipe Streaming notes, error tables
+sample_data/      a small CSV with deliberate errors for the error tables walkthrough
+scripts/          statement-by-statement lint for files with very new syntax
 dynamic_tables/   ADAPTIVE silver and gold chain, custom incremental examples
 monitoring/       refresh history, reinitialisations and failures
 ```
@@ -51,6 +58,7 @@ monitoring/       refresh history, reinitialisations and failures
 
 - CI runs `sqlfluff lint` (Snowflake dialect, sqlfluff 4.5.0) on every SQL file. That proves the SQL parses and follows a consistent style. It does not prove it runs.
 - Where the linter's dialect lags behind Snowflake, the exceptions are marked in the file with a `noqa` comment and a reason: the `->>` pipe operator, and an alias on the `CHANGES` clause that the linter misreads.
+- `ingestion/05_error_tables.sql` uses syntax newer than sqlfluff 4.5.0 understands (`ERROR_LOGGING`, the `SELECT ERROR TABLE` privilege and `TRUNCATE ERROR_TABLE`). It is listed in `.sqlfluffignore`, and CI lints it one statement at a time with `scripts/lint_statements.py`, skipping only the three statements marked `-- lint: skip`. Those follow the Snowflake documentation for error tables.
 - Syntax for the newer features (ADAPTIVE refresh, `INITIALIZATION_WAREHOUSE`, `REFRESH USING`, `CHANGES`) follows the Snowflake documentation linked in each file.
 - None of these scripts have been run against a Snowflake account as part of this repository. Run them in a trial or sandbox account first, and adapt names, lags and warehouse sizes to yours.
 
@@ -61,5 +69,6 @@ monitoring/       refresh history, reinitialisations and failures
 - [Dynamic table refresh modes](https://docs.snowflake.com/en/user-guide/dynamic-tables/refresh-modes)
 - [Custom incrementalization](https://docs.snowflake.com/en/user-guide/dynamic-tables/custom-incrementalization)
 - [Supported queries for incremental refresh](https://docs.snowflake.com/en/user-guide/dynamic-tables/supported-queries)
+- [Error tables for COPY INTO and Snowpipe](https://docs.snowflake.com/en/user-guide/data-load-error-tables)
 
 Built by Cloudcentrix, cloud and data engineering in South Africa. https://cloudcentrix.co.za

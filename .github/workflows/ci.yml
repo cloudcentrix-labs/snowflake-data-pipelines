@@ -25,3 +25,8 @@ jobs:
 
       - name: Lint SQL
         run: sqlfluff lint . --nocolor
+
+      # Files using syntax newer than sqlfluff's dialect (listed in .sqlfluffignore)
+      # are linted one statement at a time, skipping only the marked statements.
+      - name: Lint new-syntax files statement by statement
+        run: python scripts/lint_statements.py $(cat .sqlfluffignore)
